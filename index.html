@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Walks down memory lane</title>
+<meta name="claude:search" content="A large-print phone app for a couple's walk-and-talk question cards. Draw a card, read the question, record your answer by voice, and add written notes. A list shows which cards are done, and every recording syncs between both phones.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Memory Lane">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e3eaf3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Serif:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#e3eaf3;--card:#fbfaf6;--ink:#3a2f29;--soft:#6c5f57;--line:#cfc6bd;--heart:#c46b66;--rec:#c0322b;--ok:#2e6b4f;--blue:#7f97b5}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:20px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 24px) env(safe-area-inset-left);-webkit-text-size-adjust:100%;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1,h2,.q{font-family:"Noto Serif",Georgia,serif;font-weight:700;line-height:1.15;margin:0}
+h1{font-size:38px;text-align:center}
+h2{font-size:28px;margin:28px 0 12px}
+.est{text-align:center;color:var(--soft);font-size:20px;margin-top:4px}
+.lane{text-align:center;font-family:"Noto Serif",Georgia,serif;font-size:24px;margin:10px 0 0}
+.lane::before,.lane::after{content:"\2665";color:var(--heart);margin:0 .4em}
+.photo{display:block;width:100%;aspect-ratio:1.45;object-fit:cover;border-radius:50%;border:6px solid #fffdf7;box-shadow:0 4px 18px #0002;margin:18px 0 4px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:18px;min-height:64px;padding:14px 22px;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;text-decoration:none;color:inherit}
+button:focus-visible,.btn:focus-visible,textarea:focus-visible,input:focus-visible{outline:4px solid #1d4f91;outline-offset:3px}
+.primary{background:var(--ink);color:#fff;font-size:24px;min-height:76px}
+.secondary{background:#fff;border:2px solid var(--line);color:var(--ink)}
+.quiet{display:inline-flex;background:none;color:#1d4f91;text-decoration:underline;min-height:48px;font-weight:400;width:auto;padding:8px}
+.stack{display:grid;gap:14px;margin-top:20px}
+.progress{background:#fff;border-radius:18px;padding:16px 18px;margin-top:20px}
+.bar{height:16px;background:#d7dee8;border-radius:99px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.cardface{background:var(--card);border-radius:24px;padding:24px 22px 26px;box-shadow:0 6px 24px #0002;border:1px solid var(--line);margin-top:8px}
+.sec{display:flex;justify-content:space-between;gap:10px;color:var(--soft);font-size:18px;font-weight:700;letter-spacing:.02em;margin-bottom:14px}
+.q{font-size:31px;margin-bottom:18px}
+.cardface ul{margin:0;padding-left:1.1em}
+.cardface li{margin:8px 0;font-size:21px}
+.cardface li::marker{color:var(--heart)}
+.both{margin:18px 0 0;font-style:italic;color:var(--soft);font-size:18px}
+details.tips{margin-top:14px;font-size:18px;color:var(--soft)}
+details.tips summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#1d4f91;text-decoration:underline}
+.recbtn{background:var(--rec);color:#fff;font-size:26px;min-height:96px;border-radius:999px;margin-top:22px;box-shadow:0 6px 16px #c0322b55}
+.dot{width:26px;height:26px;border-radius:50%;background:#fff;flex:none}
+.entry{background:#fff;border-radius:18px;padding:16px 18px;border:1px solid var(--line)}
+.entry + .entry{margin-top:12px}
+.meta{color:var(--soft);font-size:18px}
+.entry audio{width:100%;margin-top:10px}
+.entry .play{margin-top:10px;background:#e8eef6;color:var(--ink);min-height:56px}
+.note{white-space:pre-wrap;margin-top:6px}
+textarea,input{font:inherit;font-size:20px;width:100%;border:2px solid var(--line);border-radius:14px;padding:14px;background:#fff;color:var(--ink)}
+textarea{min-height:130px;resize:vertical}
+label{font-weight:700;display:block;margin:14px 0 6px}
+.grid{display:grid;gap:10px}
+.cardrow{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:12px 14px;border:1px solid var(--line);text-align:left;font-weight:400;min-height:72px;justify-content:stretch}
+.num{width:48px;height:48px;border-radius:50%;background:#e8eef6;display:grid;place-items:center;font-weight:700}
+.done .num{background:var(--ok);color:#fff}
+.cardrow .t{font-size:19px;line-height:1.3}
+.cardrow .c{font-size:16px;color:var(--soft);white-space:nowrap}
+.secname{font-family:"Noto Serif",Georgia,serif;font-size:22px;margin:22px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.top button{width:auto;min-height:52px;padding:8px 16px;font-size:19px}
+.banner{background:#fff6d6;border:2px solid #e5c95b;border-radius:16px;padding:14px 16px;margin:12px 0;font-size:19px}
+.demo{background:#e8eef6;border-radius:14px;padding:10px 14px;font-size:16px;color:var(--soft);margin-bottom:12px}
+[hidden]{display:none!important}
+.overlay{position:fixed;inset:0;background:#2b211c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center;z-index:9}
+.overlay .big{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
+.overlay .pulse{width:90px;height:90px;border-radius:50%;background:var(--rec);animation:p 1.4s ease-in-out infinite}
+@keyframes p{50%{transform:scale(.8);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.overlay .pulse{animation:none}}
+.overlay .q{font-size:24px;color:#f1e8df;max-width:520px}
+.overlay button{max-width:420px;background:#fff;color:var(--ink);font-size:26px;min-height:90px}
+.overlay .hint{font-size:18px;color:#d9cfc6;max-width:460px}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
+.who button{min-height:120px;font-size:30px;background:#fff;border:3px solid var(--line)}
+.center{text-align:center}
+.small{font-size:17px;color:var(--soft)}
+.err{color:#9b1c1c;font-weight:700}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.goto{width:auto;min-height:44px;padding:6px 12px;font-size:17px;background:#e8eef6;color:#1d4f91;border-radius:12px;white-space:nowrap;flex:none}
+.thread{display:grid;gap:14px}
+.cmt{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:start}
+.av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:22px;color:#fff;background:#7f97b5}
+.av-al{background:#3f6e9a}.av-jill{background:#c46b66}.av-jared{background:#2e6b4f}
+.bub{background:#fff;border:1px solid var(--line);border-radius:4px 18px 18px 18px;padding:12px 14px}
+.who2{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.who2 .meta{font-size:16px}
+.bub .note{margin-top:4px}
+.compose{margin-top:16px;background:#f2f5f9;border-radius:18px;padding:4px 14px 14px}
+.cmtlink{display:flex;align-items:center;gap:8px;width:auto;min-height:44px;padding:4px 0;margin-top:4px;background:none;color:#1d4f91;font-size:17px;text-decoration:underline;justify-content:flex-start}
+.cmtlink svg{flex:none}
+.part{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.sync{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;margin-top:6px}
+.sync svg{flex:none}
+.confirm{margin-top:12px;background:#fdeceb;border-radius:14px;padding:12px 14px;font-size:19px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.danger{background:#9b1c1c;color:#fff}
+.entry .quiet{margin-top:6px;color:#9b1c1c;font-size:17px}
+footer{margin-top:34px;text-align:center;font-size:16px;color:var(--soft)}
+</style>
+</head>
+<body>
+<main id="app"><p class="center" style="margin-top:40vh">Loading…</p></main>
+<div id="ov" class="overlay" hidden>
+  <div class="pulse"></div>
+  <div class="big" id="ovTime">0:00</div>
+  <div class="q" id="ovQ"></div>
+  <button id="ovStop" type="button">Stop and save</button>
+  <div class="hint">Keep the phone face up and the screen on while you talk. If the screen goes dark, what you said so far is saved.</div>
+</div>
+<script src="firebase-config.js" onerror="void 0"></script>
+<script type="module">
+{
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+/* ---------- state ---------- */
+let deck = null, recs = [], notes = [], who = LS.get('who'), store = null, banner = '', mode = 'demo';
+const urls = {};  // recording id -> object URL once loaded
+
+/* ---------- remote: demo (stands in for the family database in the preview) ---------- */
+function demoRemote(){
+  const recsM = {}, chunks = {}, notesM = {};
+  for (const x of window.DEMO_SAMPLES?.recs || []) recsM[x.id] = x;
+  for (const x of window.DEMO_SAMPLES?.notes || []) notesM[x.id] = x;
+  let cb = () => {};
+  const emit = () => cb(Object.values(recsM), Object.values(notesM));
+  return {
+    offline: false, full: false,  // tests flip these to act like no signal, or a full database
+    async up(){ if (this.offline) throw new Error('offline'); if (this.full) throw Object.assign(new Error('full'), {code: 'resource-exhausted'}) },
+    subscribe(f){ cb = f; emit() },
+    async createRec(id, meta){ await this.up(); recsM[id] = {id, ...meta, status:'recording', ...(recsM[id] || {})}; emit() },
+    async putChunk(id, i, blob){ await this.up(); (chunks[id] ||= [])[i] = blob },
+    async finishRec(id, extra){ await this.up(); Object.assign(recsM[id], extra, {status:'done'}); emit() },
+    async audio(r){ const b = chunks[r.id]; if (r.sample) return toneWav(); if (!b || !b.length) throw new Error('nosound'); return new Blob(b, {type: r.mime}) },
+    async addNote(id, n){ await this.up(); notesM[id] = {id, ...n}; emit() },
+    async delRec(id){ await this.up(); delete recsM[id]; delete chunks[id]; emit() }
+  };
+}
+
+// Preview only: a soft 3-second tone stands in for a sample recording's sound.
+function toneWav(){
+  const rate = 8000, n = rate * 3, buf = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, t) => [...t].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); buf.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); buf.setUint32(16, 16, true); buf.setUint16(20, 1, true); buf.setUint16(22, 1, true);
+  buf.setUint32(24, rate, true); buf.setUint32(28, rate * 2, true); buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); w(36, 'data'); buf.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) buf.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 440) * 3000 * Math.min(1, i / 800, (n - i) / 800), true);
+  return new Blob([buf], {type: 'audio/wav'});
+}
+
+/* ---------- remote: shared family database (Firebase Firestore) ---------- */
+async function firebaseRemote(cfg){
+  const V = '10.14.1', base = `https://www.gstatic.com/firebasejs/${V}/`;
+  const {initializeApp} = await import(base + 'firebase-app.js');
+  const A = await import(base + 'firebase-auth.js');
+  const F = await import(base + 'firebase-firestore.js');
+  const fb = initializeApp(cfg);
+  const auth = A.getAuth(fb);
+  const db = F.getFirestore(fb);  // the phone's own queue (below) is the offline copy
+  const user = await new Promise(res => { const off = A.onAuthStateChanged(auth, u => { off(); res(u) }) });
+  const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = no; r.readAsDataURL(blob) });
+  const fromB64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u };
+  return {
+    user,
+    async signIn(email, pw){ await A.signInWithEmailAndPassword(auth, email, pw) },
+    async signOut(){ await A.signOut(auth) },
+    async getDeck(){ const s = await F.getDoc(F.doc(db, 'config/deck')); return s.exists() ? s.data() : null },
+    async setDeck(d){ await F.setDoc(F.doc(db, 'config/deck'), d) },
+    subscribe(f){
+      let r = [], n = [];
+      F.onSnapshot(F.collection(db, 'recordings'), s => { r = s.docs.map(d => ({id: d.id, ...d.data()})); f(r, n) }, e => console.error(e));
+      F.onSnapshot(F.collection(db, 'notes'), s => { n = s.docs.map(d => ({id: d.id, ...d.data()})); f(r, n) }, e => console.error(e));
+    },
+    async createRec(id, meta){ await F.setDoc(F.doc(db, 'recordings', id), {...meta, status:'recording'}, {merge: true}) },
+    async putChunk(id, i, blob){ await F.setDoc(F.doc(db, 'recordings', id, 'chunks', String(i).padStart(4, '0')), {i, d: await toB64(blob)}) },
+    async finishRec(id, extra){ await F.setDoc(F.doc(db, 'recordings', id), {...extra, status:'done'}, {merge: true}) },
+    async audio(r){
+      const s = await F.getDocs(F.query(F.collection(db, 'recordings', r.id, 'chunks'), F.orderBy('i')));
+      if (s.empty) throw new Error('nosound');
+      return new Blob(s.docs.map(d => fromB64(d.data().d)), {type: r.mime || 'audio/mp4'});
+    },
+    async addNote(id, n){ await F.setDoc(F.doc(db, 'notes', id), n) },
+    async delRec(id){
+      const s = await F.getDocs(F.collection(db, 'recordings', id, 'chunks'));
+      for (const d of s.docs) await F.deleteDoc(d.ref);
+      await F.deleteDoc(F.doc(db, 'recordings', id));
+    }
+  };
+}
+
+/* ---------- this phone first: everything is saved here, then uploaded when there is signal ---------- */
+function openIDB(){
+  return new Promise((ok, no) => {
+    const q = indexedDB.open('memory-lane', 1);
+    q.onupgradeneeded = () => { const d = q.result; d.createObjectStore('recs', {keyPath: 'id'}); d.createObjectStore('chunks', {keyPath: 'k'}); d.createObjectStore('notes', {keyPath: 'id'}); d.createObjectStore('dels', {keyPath: 'id'}) };
+    q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+  });
+}
+async function localFirst(remote){
+  const idb = await openIDB();
+  try { navigator.storage?.persist?.() } catch {}
+  const tx = (st, mode, fn) => new Promise((ok, no) => { const t = idb.transaction(st, mode); let out; Promise.resolve(fn(t)).then(v => out = v); t.oncomplete = () => ok(out); t.onerror = () => no(t.error); t.onabort = () => no(t.error) });
+  const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) });
+  const all = st => tx(st, 'readonly', t => req(t.objectStore(st).getAll()));
+  const put = (st, v) => tx(st, 'readwrite', t => { t.objectStore(st).put(v) });
+  const del = (st, k) => tx(st, 'readwrite', t => { t.objectStore(st).delete(k) });
+  const chunksOf = async id => (await all('chunks')).filter(c => c.id === id).sort((a, b) => a.i - b.i);
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const still = async id => !!(await tx('recs', 'readonly', t => req(t.objectStore('recs').get(id))));
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  let rRecs = [], rNotes = [], cb = () => {}, waiting = 0, full = false, busy = null;
+  const isFull = e => /resource-exhausted|quota/i.test((e && (e.code || e.message)) || '');
+
+  async function emit(){
+    const lr = await all('recs'), ln = await all('notes'), ld = new Set((await all('dels')).map(d => d.id));
+    const merged = new Map(rRecs.filter(r => !ld.has(r.id)).map(r => [r.id, r]));
+    for (const r of merged.values()) merged.set(r.id, {...r, sync: r.sync || (r.status === 'done' ? 'synced' : 'other')});
+    for (const r of lr) merged.set(r.id, {id: r.id, ...r.meta, ...(r.extra || {}), status: r.extra ? 'done' : 'recording', local: true, sync: busy === r.id ? 'uploading' : full ? 'full' : 'waiting'});
+    const notesM = new Map(rNotes.map(n => [n.id, {...n, sync: n.sync || 'synced'}]));
+    for (const n of ln) notesM.set(n.id, {...n, local: true, sync: busy === n.id ? 'uploading' : full ? 'full' : 'waiting'});
+    waiting = lr.length + ln.length;
+    cb([...merged.values()], [...notesM.values()]);
+  }
+  let syncing = false, again = false;
+  // One item failing (no signal, or the family database is full) never stops the others,
+  // and never stops recording: everything simply stays on this phone until it can upload.
+  async function step(id, fn){
+    busy = id; emit();
+    try { await fn(); return true }
+    catch (e) { if (isFull(e)) full = true; console.warn('Upload waiting', e); return false }
+    finally { busy = null }
+  }
+  async function sync(){
+    if (syncing) { again = true; return }
+    if (navigator.onLine === false) { await emit(); return }
+    syncing = true;
+    try {
+      do {
+        again = false;
+        let anyFull = false;
+        const mark = ok => { if (!ok && full) anyFull = true; return ok };
+        for (const d of await all('dels')) mark(await step(d.id, async () => { await timeout(remote.delRec(d.id), 45000); await del('dels', d.id) }));
+        for (const n of await all('notes')) {
+          const {id, ...rest} = n;
+          mark(await step(id, async () => { await timeout(remote.addNote(id, rest), 45000); await del('notes', id) }));
+        }
+        for (const r of await all('recs')) {
+          mark(await step(r.id, async () => {
+            if (!r.created) { await timeout(remote.createRec(r.id, r.meta), 45000); r.created = true; await put('recs', r) }
+            for (const c of await chunksOf(r.id)) {
+              if (c.sent) continue;
+              await timeout(remote.putChunk(r.id, c.i, c.blob), 120000);
+              if (!(await still(r.id))) { await del('chunks', c.k); return }
+              c.sent = true; await put('chunks', c);
+            }
+            if (r.extra && await still(r.id)) {
+              const cs = await chunksOf(r.id);
+              if (cs.every(c => c.sent)) {
+                await timeout(remote.finishRec(r.id, {...r.extra, chunks: cs.length}), 45000);
+                await tx(['recs', 'chunks'], 'readwrite', t => { t.objectStore('recs').delete(r.id); cs.forEach(c => t.objectStore('chunks').delete(c.k)) });
+              }
+            }
+          }));
+        }
+        if (!anyFull) full = false;
+      } while (again);
+    } finally { syncing = false; await emit() }
+  }
+  addEventListener('online', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
+  setInterval(sync, 30000);
+
+  return {
+    ...remote,
+    pending: () => waiting,
+    isFull: () => full,
+    sync,
+    subscribe(f){ cb = f; remote.subscribe((r, n) => { rRecs = r; rNotes = n; emit() }); emit(); sync() },
+    async startRec(meta){ const id = uid(); await put('recs', {id, meta, extra: null, created: false}); emit(); sync(); return id },
+    async addChunk(id, i, blob){ await put('chunks', {k: id + ':' + String(i).padStart(4, '0'), id, i, blob, sent: false}); sync() },
+    async finishRec(id, extra){ const r = (await all('recs')).find(r => r.id === id); if (r) { r.extra = extra; await put('recs', r) } await emit(); sync() },
+    async addNote(n){ await put('notes', {id: uid(), ...n}); await emit(); sync() },
+    async audio(r){
+      const cs = await chunksOf(r.id);
+      if (cs.length) return new Blob(cs.map(c => c.blob), {type: r.mime || 'audio/mp4'});
+      return remote.audio(r);
+    },
+    async delRec(id){
+      const cs = await chunksOf(id), local = (await all('recs')).some(r => r.id === id && !r.created);
+      await tx(['recs', 'chunks', 'dels'], 'readwrite', t => { t.objectStore('recs').delete(id); cs.forEach(c => t.objectStore('chunks').delete(c.k)); if (!local) t.objectStore('dels').put({id}) });
+      await emit(); sync();
+    }
+  };
+}
+// If this phone's storage can't be opened, fall back to saving straight to the database.
+function direct(remote){
+  let n = 0; const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  return {...remote, pending: () => 0, isFull: () => false, sync(){},
+    async startRec(meta){ const id = uid(); await remote.createRec(id, meta); return id },
+    async addChunk(id, i, blob){ await remote.putChunk(id, i, blob); n = i + 1 },
+    async finishRec(id, extra){ await remote.finishRec(id, {...extra, chunks: n}) },
+    async addNote(note){ await remote.addNote(uid(), note) } };
+}
+
+/* ---------- helpers ---------- */
+const recsFor = n => recs.filter(r => r.card === n).sort((a, b) => a.at - b.at);
+const notesFor = n => notes.filter(x => x.card === n).sort((a, b) => a.at - b.at);
+const isDone = n => recs.some(r => r.card === n);
+const fmtDate = t => new Date(t).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) + ', ' + new Date(t).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+const fmtLen = s => { s = Math.round(s || 0); return s < 60 ? s + ' sec' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' sec' };
+const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const ext = m => /webm/.test(m || '') ? 'webm' : /ogg/.test(m || '') ? 'ogg' : 'm4a';
+const cardOf = n => deck.cards.find(c => c.n === n) || {n, q: ''};
+const shortTitle = n => { const c = cardOf(n); return c.t || c.q.split(' ').slice(0, 6).join(' ') };
+const partNo = r => { const rs = recsFor(r.card); return rs.length > 1 ? rs.findIndex(x => x.id === r.id) + 1 : 0 };
+const recTitle = r => `Card ${r.card} · ${shortTitle(r.card)}${partNo(r) ? ` · part ${partNo(r)}` : ''}`;
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const fileName = r => `card-${String(r.card).padStart(2, '0')}_${slug(shortTitle(r.card))}${partNo(r) ? '_part-' + partNo(r) : ''}_${new Date(r.at).toISOString().slice(0, 10)}_${(r.by || 'phone').toLowerCase()}.${ext(r.mime)}`;
+const ICON = {
+  synced: ['#2e6b4f', 'Uploaded', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m9 13 2 2 4-4"/>'],
+  uploading: ['#1d4f91', 'Uploading…', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 16v-5m-2.5 2.5L12 11l2.5 2.5"/>'],
+  waiting: ['#6c5f57', 'Saved on this phone, waiting for signal', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 11v3l2 1"/>'],
+  full: ['#9a6a00', 'Saved on this phone. Family storage is full', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 10.5v3.5m0 2v.01"/>'],
+  other: ['#6c5f57', 'Still uploading from the other phone', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M9.5 14h5"/>']
+};
+const syncHtml = st => { const [c, label, path] = ICON[st] || ICON.synced; return `<span class="sync" style="color:${c}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>${esc(label)}</span>` };
+
+/* ---------- views ---------- */
+function render(){
+  const h = location.hash.slice(1);
+  if (!deck) return;
+  if (!who) return viewWho();
+  const m = h.match(/^card-(\d+)$/);
+  if (m) return viewCard(+m[1]);
+  if (h === 'cards') return viewList();
+  if (h === 'recordings') return viewAll();
+  viewHome();
+}
+const demoNote = () => mode === 'demo' ? `<div class="demo">Preview mode. Nothing here reaches the family database, and the microphone may be blocked, so a pretend recording is saved instead.</div>` : '';
+const bannerHtml = () => banner ? `<div class="banner" role="status">${esc(banner)}</div>` : '';
+
+function viewWho(){
+  app.innerHTML = `${demoNote()}<h1>Welcome</h1><p class="center" style="font-size:24px;margin-top:20px">Whose phone is this?</p>
+  <div class="who"><button data-who="Al">Al</button><button data-who="Jill">Jill</button></div>
+  <p class="center"><button class="quiet" data-who="Jared">I'm Jared</button></p>
+  <p class="small center" style="margin-top:20px">We use this to label who recorded what. You only answer once.</p>`;
+}
+function viewHome(){
+  const done = deck.cards.filter(c => isDone(c.n)).length, total = deck.cards.length;
+  app.innerHTML = `${demoNote()}${bannerHtml()}
+  <h1>${esc(deck.title)}</h1><div class="est">${esc(deck.est)}</div>
+  ${deck.photo ? `<img class="photo" src="${esc(deck.photo)}" alt="Family photo">` : ''}
+  <p class="lane">${esc(deck.subtitle)}</p>
+  <div class="progress"><b>${done} of ${total} cards recorded</b><div class="bar"><i style="width:${total ? done / total * 100 : 0}%"></i></div><div class="small" style="margin-top:8px">${store.pending() ? syncHtml(store.isFull() ? 'full' : 'waiting').replace(/<\/svg>[^<]*/, `</svg>${store.pending()} saved on this phone, ${store.isFull() ? 'family storage is full. They are safe here. Let Jared know.' : 'waiting for signal to upload.'}`) : syncHtml('synced').replace('Uploaded', 'Everything is uploaded')}</div></div>
+  <div class="stack">
+    <button class="primary" id="draw">Draw a card</button>
+    <button class="secondary" data-go="cards">See all the cards</button>
+  </div>
+  <footer>This is ${esc(who)}'s phone · <button class="quiet" id="switch">change</button><br><button class="quiet" data-go="recordings">All recordings</button></footer>`;
+}
+function viewCard(n){
+  const c = deck.cards.find(c => c.n === n);
+  if (!c) { location.hash = ''; return }
+  const rs = recsFor(n), ns = notesFor(n);
+  app.innerHTML = `${demoNote()}${bannerHtml()}
+  <div class="top"><button class="secondary" data-go="">‹ Home</button><button class="secondary" data-go="cards">All cards</button></div>
+  <article class="cardface">
+    <div class="sec"><span>${esc(c.s)}</span><span>Card ${c.n}</span></div>
+    <p class="q">${esc(c.q)}</p>
+    <ul>${c.b.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+    <p class="both">Both answer. Then talk it over.</p>
+    <details class="tips"><summary>A few tips</summary>${(deck.tips || []).map(t => `<p>${esc(t)}</p>`).join('')}</details>
+  </article>
+  <button class="recbtn" id="rec" data-n="${c.n}"><span class="dot"></span>${rs.length ? 'Record more' : 'Record'}</button>
+  <h2>${rs.length ? 'Recordings' : 'No recordings yet'}</h2>
+  <div id="items">${rs.map(r => recHtml(r)).join('')}</div>
+  <h2 id="comments">Comments${ns.length ? ` (${ns.length})` : ''}</h2>
+  <div class="thread">${ns.length ? ns.map(x => commentHtml(x)).join('') : '<p class="small">No comments yet. Add a name, a date, or something you remembered later.</p>'}</div>
+  <div class="compose">
+    <label for="noteText">Add a comment as ${esc(who)}</label>
+    <textarea id="noteText" placeholder="Write a comment…"></textarea>
+    <button class="primary" id="saveNote" data-n="${c.n}" style="margin-top:10px">Post comment</button>
+  </div>
+  <div class="stack"><button class="secondary" id="draw">Draw another card</button></div>`;
+}
+function recHtml(r, forJared){
+  return `<div class="entry"><div class="head"><b>${esc(recTitle(r))}</b>${forJared ? `<button class="goto" data-go="card-${r.card}">Go to card ›</button>` : ''}</div><div class="meta">${esc(fmtLen(r.dur))} · ${esc(fmtDate(r.at))} · ${esc(r.by)}'s phone</div>${syncHtml(r.sync)}${forJared ? cmtCount(r.card) : ''}
+  ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio>${forJared ? `<a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : ''}` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`;
+}
+const delHtml = r => askDel === r.id
+  ? `<div class="confirm"><b>Delete this recording?</b> It can't be undone.<div class="two"><button class="danger" data-del="${esc(r.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
+  : `<button class="quiet" data-ask="${esc(r.id)}">Delete this recording</button>`;
+const cardTile = (n, list) => `<div class="entry"><div class="head"><b>Card ${n} · ${esc(shortTitle(n))}</b><button class="goto" data-go="card-${n}">Go to card ›</button></div>
+  <div class="meta">${list.length} recording${list.length > 1 ? 's' : ''} · ${esc(fmtLen(list.reduce((t, r) => t + (r.dur || 0), 0)))}</div>${cmtCount(n)}
+  ${list.map(r => `<div class="part"><b>${partNo(r) ? 'Part ' + partNo(r) : 'Recording'}</b> · ${esc(fmtLen(r.dur))}<div class="meta">${esc(fmtDate(r.at))} · ${esc(r.by)}'s phone</div>${syncHtml(r.sync)}
+    ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio><a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`).join('')}</div>`;
+const cmtCount = n => { const k = notesFor(n).length; return `<button class="cmtlink" data-go="card-${n}" data-scroll="comments"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>${k ? k + (k > 1 ? ' comments' : ' comment') : 'No comments'} on this card ›</button>` };
+const initials = n => (n || '?').trim().charAt(0).toUpperCase();
+const commentHtml = (x, withCard) => `<div class="cmt"><div class="av av-${esc(String(x.by || '').toLowerCase())}" aria-hidden="true">${esc(initials(x.by))}</div><div class="bub">
+  <div class="who2"><b>${esc(x.by || 'Someone')}</b><span class="meta">${esc(fmtDate(x.at))}</span></div>
+  ${withCard ? `<div class="head" style="margin:2px 0 4px"><span class="small">Card ${x.card} · ${esc(shortTitle(x.card))}</span><button class="goto" data-go="card-${x.card}">Go to card ›</button></div>` : ''}
+  <div class="note">${esc(x.text)}</div>${x.sync && x.sync !== 'synced' ? syncHtml(x.sync) : ''}</div></div>`;
+const noteHtml = (x, forJared) => `<div class="entry"><div class="head"><b>Note · Card ${x.card} · ${esc(shortTitle(x.card))}</b>${forJared ? `<button class="goto" data-go="card-${x.card}">Go to card ›</button>` : ''}</div><div class="meta">${esc(fmtDate(x.at))} · ${esc(x.by)}</div>${syncHtml(x.sync)}<div class="note">${esc(x.text)}</div></div>`;
+function viewList(){
+  const secs = [...new Set(deck.cards.map(c => c.s))];
+  app.innerHTML = `${demoNote()}<div class="top"><button class="secondary" data-go="">‹ Home</button></div>
+  <h1 style="text-align:left;font-size:32px">All the cards</h1><p class="small">A green circle means you've recorded that card. Tap any card to open it.</p>
+  ${secs.map(s => `<div class="secname">${esc(s)}</div><div class="grid">${deck.cards.filter(c => c.s === s).map(c => {
+    const nr = recsFor(c.n).length, nn = notesFor(c.n).length;
+    return `<button class="cardrow ${nr ? 'done' : ''}" data-go="card-${c.n}"><span class="num">${nr ? '✓' : c.n}</span><span class="t">${esc(c.q)}</span><span class="c">${[nr ? nr + ' rec' : '', nn ? nn + ' comment' + (nn > 1 ? 's' : '') : ''].filter(Boolean).join('<br>')}</span></button>`
+  }).join('')}</div>`).join('')}`;
+}
+function viewAll(){
+  const rs = recs.slice().sort((a, b) => a.card - b.card || a.at - b.at);
+  const total = rs.reduce((t, r) => t + (r.dur || 0), 0);
+  app.innerHTML = `${demoNote()}<div class="top"><button class="secondary" data-go="">‹ Home</button></div>
+  <h1 style="text-align:left;font-size:32px">All recordings</h1>
+  <p class="small">${rs.length} recordings on ${new Set(rs.map(r => r.card)).size} cards, ${esc(fmtLen(total))} in all. Files are named by card number and title, date and phone. Comments are on each card.</p>
+  <button class="primary" id="zip" ${rs.length ? '' : 'disabled'}>Download everything (.zip)</button>
+  <p class="small" id="zipMsg"></p>
+  ${[...new Set(rs.map(r => r.card))].map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
+  ${mode === 'firebase' ? `<footer><button class="quiet" id="signout">Sign this phone out</button></footer>` : ''}`;
+}
+function viewSignIn(err){
+  app.innerHTML = `<h1>Memory Lane</h1><p class="center">Jared signs each phone in once.</p>
+  <form id="signin"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+  ${err ? `<p class="err">${esc(err)}</p>` : ''}<div class="stack"><button class="primary" type="submit">Sign in</button></div></form>`;
+}
+function viewSetup(){
+  app.innerHTML = `<h1>Set up the cards</h1><p>Pick the <b>cards.json</b> file. You can also add a family photo for the home screen.</p>
+  <label for="deckFile">Card deck (cards.json)</label><input id="deckFile" type="file" accept="application/json,.json">
+  <label for="photoFile">Family photo (optional)</label><input id="photoFile" type="file" accept="image/*">
+  <div class="stack"><button class="primary" id="saveDeck">Save</button></div><p id="setupMsg" class="err"></p>`;
+}
+
+/* ---------- recording ---------- */
+let rec = null, askDel = null;
+async function startRecording(n){
+  const c = deck.cards.find(c => c.n === n);
+  $('#ovQ').textContent = c.q; $('#ovTime').textContent = '0:00'; $('#ov').hidden = false; banner = '';
+  let stream = null;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}) }
+  catch (e) {
+    if (mode !== 'demo') { $('#ov').hidden = true; banner = 'The microphone is turned off for this app. Open Settings, then Safari, then Microphone, and choose Allow. Then try again.'; return render() }
+  }
+  const t0 = Date.now(), base = {card: n, by: who, at: t0};
+  let mime = '';
+  if (stream && window.MediaRecorder) mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const id = await store.startRec({...base, mime: stream ? (mime || 'audio/mp4') : 'none'});
+  rec = {id, n, t0, stream, parts: [], size: 0, idx: 0, chain: Promise.resolve(), stopping: false};
+  try { rec.lock = await navigator.wakeLock?.request('screen') } catch {}
+  rec.timer = setInterval(() => { const s = (Date.now() - t0) / 1000; $('#ovTime').textContent = clock(s); if (s > 3600) stopRecording() }, 500);
+  if (stream) {
+    const mr = rec.mr = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 64000} : {audioBitsPerSecond: 64000});
+    mr.ondataavailable = e => { if (e.data && e.data.size) { rec.parts.push(e.data); rec.size += e.data.size; if (rec.size > 450000) flush() } };
+    mr.start(5000);
+  }
+}
+function flush(){
+  if (!rec || !rec.parts.length) return rec?.chain;
+  const r = rec, blob = new Blob(r.parts, {type: r.mr?.mimeType || 'audio/mp4'}), i = r.idx++;
+  r.parts = []; r.size = 0;
+  r.chain = r.chain.then(() => store.addChunk(r.id, i, blob)).catch(e => { console.error(e); banner = 'Part of a recording could not be saved on this phone. Is the phone full?' });
+  return r.chain;
+}
+async function stopRecording(reason){
+  if (!rec || rec.stopping) return;
+  const r = rec; r.stopping = true;
+  clearInterval(r.timer);
+  if (r.mr && r.mr.state !== 'inactive') { await new Promise(ok => { r.mr.onstop = ok; r.mr.stop() }) }
+  r.stream?.getTracks().forEach(t => t.stop());
+  try { await r.lock?.release() } catch {}
+  $('#ov').hidden = true;
+  await flush();
+  await r.chain;
+  await store.finishRec(r.id, {dur: (Date.now() - r.t0) / 1000});
+  rec = null;
+  banner = (reason === 'sleep' ? 'The screen went dark, so we saved your recording. Tap Record more to keep going.' : 'Saved on this phone.') + (store.pending() ? (store.isFull() ? ' The family storage is full, so it is staying safe on this phone.' : ' It will upload by itself when there is signal.') : '');
+  render();
+  setTimeout(() => { banner = ''; }, 8000);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && rec) stopRecording('sleep') });
+$('#ovStop').addEventListener('click', () => stopRecording());
+
+/* ---------- events ---------- */
+async function play(id, btn){
+  const r = recs.find(r => r.id === id); if (!r) return;
+  btn.textContent = 'Loading…'; btn.disabled = true;
+  try { urls[id] = URL.createObjectURL(await store.audio(r)); render(); const a = btn.isConnected ? null : document.querySelector(`audio[src="${urls[id]}"]`); if (a && location.hash !== '#recordings') a.play().catch(() => {}) }
+  catch { btn.textContent = mode === 'demo' ? 'No sound in this preview' : 'Could not load. Try again'; btn.disabled = false }
+}
+function draw(){
+  const left = deck.cards.filter(c => !isDone(c.n)), pool = left.length ? left : deck.cards;
+  const cur = +(location.hash.match(/card-(\d+)/) || [])[1];
+  const pick = pool.length > 1 ? pool.filter(c => c.n !== cur) : pool;
+  location.hash = 'card-' + pick[Math.floor(Math.random() * pick.length)].n;
+  scrollTo(0, 0);
+}
+app.addEventListener('click', async e => {
+  const t = e.target.closest('button,a'); if (!t) return;
+  if (t.dataset.go !== undefined) { const sc = t.dataset.scroll; location.hash = t.dataset.go; scrollTo(0, 0); if (sc) setTimeout(() => document.getElementById(sc)?.scrollIntoView(), 80); return }
+  if (t.dataset.who) { who = t.dataset.who; LS.set('who', who); render(); return }
+  if (t.dataset.play) return play(t.dataset.play, t);
+  if (t.dataset.ask) { askDel = t.dataset.ask; render(); return }
+  if (t.dataset.keep) { askDel = null; render(); return }
+  if (t.dataset.del) {
+    t.disabled = true; t.textContent = 'Deleting…';
+    try { await store.delRec(t.dataset.del); if (urls[t.dataset.del]) { URL.revokeObjectURL(urls[t.dataset.del]); delete urls[t.dataset.del] } banner = 'Recording deleted.' } catch { banner = 'It could not be deleted. Please try again.' }
+    askDel = null; render(); return;
+  }
+  if (t.id === 'draw') return draw();
+  if (t.id === 'switch') { who = null; render(); return }
+  if (t.id === 'rec') return startRecording(+t.dataset.n);
+  if (t.id === 'saveNote') {
+    const text = $('#noteText').value.trim(); if (!text) return;
+    t.disabled = true; t.textContent = 'Saving…';
+    try { await store.addNote({card: +t.dataset.n, by: who, at: Date.now(), text}); banner = 'Comment posted.' } catch { banner = 'The comment could not be saved. Please try again.' }
+    render(); return;
+  }
+  if (t.id === 'zip') return zipAll(t);
+  if (t.id === 'signout') { await store.signOut(); location.reload() }
+  if (t.id === 'saveDeck') return saveDeck();
+});
+app.addEventListener('submit', async e => {
+  e.preventDefault();
+  try { await store.signIn($('#em').value.trim(), $('#pw').value); location.reload() } catch { viewSignIn('That email or password did not work.') }
+});
+addEventListener('hashchange', render);
+
+async function zipAll(btn){
+  const msg = $('#zipMsg'); btn.disabled = true;
+  try {
+    if (!window.JSZip) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = ok; s.onerror = no; document.head.append(s) });
+    const zip = new JSZip(), rs = recs.slice().sort((a, b) => a.card - b.card || a.at - b.at);
+    let i = 0;
+    for (const r of rs) { msg.textContent = `Gathering recording ${++i} of ${rs.length}…`; try { zip.file(fileName(r), await store.audio(r)) } catch {} }
+    const txt = notes.slice().sort((a, b) => a.card - b.card || a.at - b.at).map(x => `Card ${x.card} · ${shortTitle(x.card)} · ${fmtDate(x.at)} · ${x.by}\n${x.text}\n`).join('\n');
+    zip.file('comments.txt', txt || 'No comments yet.\n');
+    zip.file('cards.json', JSON.stringify({cards: deck.cards}, null, 1));
+    const blob = await zip.generateAsync({type: 'blob'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `memory-lane-${new Date().toISOString().slice(0, 10)}.zip`; document.body.append(a); a.click(); a.remove();
+    msg.textContent = 'Download started.';
+  } catch (e) { console.error(e); msg.textContent = 'The download could not start here.' }
+  btn.disabled = false;
+}
+async function saveDeck(){
+  const f = $('#deckFile').files[0], p = $('#photoFile').files[0], m = $('#setupMsg');
+  if (!f) { m.textContent = 'Pick the cards.json file first.'; return }
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.cards) || !d.cards.length) throw 0;
+    if (p) d.photo = await shrink(p);
+    await store.setDeck(d); location.reload();
+  } catch { m.textContent = 'That file did not look like a card deck.' }
+}
+function shrink(file){
+  return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const w = Math.min(800, img.width), c = document.createElement('canvas'); c.width = w; c.height = Math.round(img.height * w / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .8)) }; img.onerror = no; img.src = URL.createObjectURL(file) });
+}
+
+/* ---------- start ---------- */
+const timeoutP = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+(async () => {
+  const cfg = window.FIREBASE_CONFIG;
+  if (cfg) {
+    mode = 'firebase';
+    let remote;
+    try { remote = await firebaseRemote(cfg) } catch (e) { console.error(e); app.innerHTML = '<p class="err">The app needs internet the very first time it opens. Please try again where there is signal.</p>'; return }
+    store = remote;
+    if (!remote.user) return viewSignIn();
+    deck = await timeoutP(remote.getDeck(), 8000).catch(() => null);
+    if (deck) LS.set('deck', JSON.stringify(deck)); else { try { deck = JSON.parse(LS.get('deck')) } catch {} }
+    if (!deck) return viewSetup();
+    try { store = await localFirst(remote) } catch (e) { console.error(e); store = direct(remote) }
+  } else {
+    const remote = window.demoRemote = demoRemote();
+    try { store = await localFirst(remote) } catch { store = direct(remote) }
+    deck = window.DEMO_DECK || null;
+    if (!deck) { try { deck = await (await fetch('cards.json')).json() } catch {} }
+    if (!deck) { app.innerHTML = '<p class="err">No card deck found.</p>'; return }
+  }
+  store.subscribe((r, n) => {
+    recs = r; notes = n;
+    const focused = document.activeElement?.id === 'noteText';
+    if (!focused && !rec) render();
+  });
+  render();
+})();
+}
+</script>
+</body>
+</html>

@@ -98,6 +98,15 @@ label{font-weight:700;display:block;margin:14px 0 6px}
 .confirm{margin-top:12px;background:#fdeceb;border-radius:14px;padding:12px 14px;font-size:19px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .danger{background:#9b1c1c;color:#fff}
+.bub{position:relative}
+.who2{padding-right:44px}
+.dots{position:absolute;top:6px;right:6px;width:44px;min-height:40px;padding:0;background:none;color:var(--soft);font-size:28px;line-height:1;border-radius:10px}
+.dots:hover,.dots[aria-expanded=true]{background:#e8eef6}
+.who2{position:relative}
+.menu{display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;margin:8px 0;box-shadow:0 6px 18px #0002}
+.menu button{min-height:52px;background:#f2f5f9;justify-content:flex-start;font-size:19px}
+.menu .red{color:#9b1c1c}
+.cmt.reply{margin-left:28px}
 .cdel{color:#9b1c1c;font-size:16px;min-height:40px;padding:4px 0;margin-top:2px}
 .entry .quiet{margin-top:6px;color:#9b1c1c;font-size:17px}
 footer{margin-top:34px;text-align:center;font-size:16px;color:var(--soft)}
@@ -301,10 +310,11 @@ async function localFirst(remote){
       await emit(); sync();
     },
     async delNote(id){
-      const local = (await all('notes')).some(n => n.id === id);
-      await tx(['notes', 'dels'], 'readwrite', t => { if (local) t.objectStore('notes').delete(id); else t.objectStore('dels').put({id, kind: 'note'}) });
+      const onServer = rNotes.some(n => n.id === id);
+      await tx(['notes', 'dels'], 'readwrite', t => { t.objectStore('notes').delete(id); if (onServer) t.objectStore('dels').put({id, kind: 'note'}) });
       await emit(); sync();
-    }
+    },
+    async editNote(note){ const {local, sync: _s, ...clean} = note; await put('notes', clean); await emit(); sync() }
   };
 }
 // If this phone's storage can't be opened, fall back to saving straight to the database.
@@ -314,7 +324,8 @@ function direct(remote){
     async startRec(meta){ const id = uid(); await remote.createRec(id, meta); return id },
     async addChunk(id, i, blob){ await remote.putChunk(id, i, blob); n = i + 1 },
     async finishRec(id, extra){ await remote.finishRec(id, {...extra, chunks: n}) },
-    async addNote(note){ await remote.addNote(uid(), note) } };
+    async addNote(note){ await remote.addNote(uid(), note) },
+    async editNote(note){ const {id, local, sync: _s, ...rest} = note; await remote.addNote(id, rest) } };
 }
 
 /* ---------- helpers ---------- */
@@ -391,7 +402,7 @@ function viewCard(n){
   <h2>${rs.length ? 'Recordings' : 'No recordings yet'}</h2>
   <div id="items">${rs.map(r => recHtml(r)).join('')}</div>
   <h2 id="comments">Comments${ns.length ? ` (${ns.length})` : ''}</h2>
-  <div class="thread">${ns.length ? ns.map(x => commentHtml(x)).join('') : '<p class="small">No comments yet. Add a name, a date, or something you remembered later.</p>'}</div>
+  <div class="thread">${ns.length ? threadHtml(ns) : '<p class="small">No comments yet. Add a name, a date, or something you remembered later.</p>'}</div>
   <div class="compose">
     <label for="noteText">Add a comment as ${esc(who)}</label>
     <textarea id="noteText" placeholder="Write a comment…"></textarea>
@@ -412,13 +423,27 @@ const cardTile = (n, list) => `<div class="entry"><div class="head"><b>Card ${n}
     ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio><a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`).join('')}</div>`;
 const cmtCount = n => { const k = notesFor(n).length; return `<button class="cmtlink" data-go="card-${n}" data-scroll="comments"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>${k ? k + (k > 1 ? ' comments' : ' comment') : 'No comments'} on this card ›</button>` };
 const initials = n => (n || '?').trim().charAt(0).toUpperCase();
-const commentHtml = (x, withCard) => `<div class="cmt"><div class="av av-${esc(String(x.by || '').toLowerCase())}" aria-hidden="true">${esc(initials(x.by))}</div><div class="bub">
-  <div class="who2"><b>${esc(x.by || 'Someone')}</b><span class="meta">${esc(fmtDate(x.at))}</span></div>
-  ${withCard ? `<div class="head" style="margin:2px 0 4px"><span class="small">Card ${x.card} · ${esc(shortTitle(x.card))}</span><button class="goto" data-go="card-${x.card}">Go to card ›</button></div>` : ''}
-  <div class="note">${esc(x.text)}</div>${x.sync && x.sync !== 'synced' ? syncHtml(x.sync) : ''}
-  ${x.by === who ? (askDel === x.id
-    ? `<div class="confirm"><b>Delete your comment?</b><div class="two"><button class="danger" data-delnote="${esc(x.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
-    : `<button class="quiet cdel" data-ask="${esc(x.id)}">Delete</button>`) : ''}</div></div>`;
+const threadHtml = ns => {
+  const ids = new Set(ns.map(x => x.id));
+  const tops = ns.filter(x => !x.replyTo || !ids.has(x.replyTo));
+  return tops.map(x => commentHtml(x) + ns.filter(y => y.replyTo === x.id).map(y => commentHtml(y, true)).join('')
+    + (replyTo === x.id ? `<div class="cmt reply"><div></div><div class="compose" style="margin:0"><label for="replyText">Reply to ${esc(x.by)}</label><textarea id="replyText" placeholder="Write a reply…"></textarea>
+      <div class="two"><button class="primary" data-postreply="${esc(x.id)}">Post reply</button><button class="secondary" data-cancel="1">Cancel</button></div></div></div>` : '')).join('');
+};
+const commentHtml = (x, isReply) => {
+  const mine = x.by === who;
+  const body = editing === x.id
+    ? `<label for="editText" class="small">Edit your comment</label><textarea id="editText">${esc(x.text)}</textarea><div class="two"><button class="primary" data-saveedit="${esc(x.id)}">Save</button><button class="secondary" data-cancel="1">Cancel</button></div>`
+    : `<div class="note">${esc(x.text)}</div>${x.edited ? '<span class="meta">(edited)</span>' : ''}`;
+  const menu = menuOpen === x.id ? `<div class="menu" role="menu">
+      <button role="menuitem" data-reply="${esc(x.replyTo && notes.some(n => n.id === x.replyTo) ? x.replyTo : x.id)}">Reply</button>
+      ${mine ? `<button role="menuitem" data-edit="${esc(x.id)}">Edit</button><button role="menuitem" class="red" data-ask="${esc(x.id)}">Delete</button>` : ''}
+    </div>` : '';
+  return `<div class="cmt${isReply ? ' reply' : ''}"><div class="av av-${esc(String(x.by || '').toLowerCase())}" aria-hidden="true">${esc(initials(x.by))}</div><div class="bub">
+  <div class="who2"><b>${esc(x.by || 'Someone')}</b><span class="meta">${esc(fmtDate(x.at))}</span><button class="dots" data-menu="${esc(x.id)}" aria-label="More options for this comment" aria-expanded="${menuOpen === x.id}">⋯</button></div>${menu}
+  ${body}${x.sync && x.sync !== 'synced' ? syncHtml(x.sync) : ''}
+  ${mine && askDel === x.id ? `<div class="confirm"><b>Delete your comment?</b><div class="two"><button class="danger" data-delnote="${esc(x.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>` : ''}</div></div>`;
+};
 const noteHtml = (x, forJared) => `<div class="entry"><div class="head"><b>Note · Card ${x.card} · ${esc(shortTitle(x.card))}</b>${forJared ? `<button class="goto" data-go="card-${x.card}">Go to card ›</button>` : ''}</div><div class="meta">${esc(fmtDate(x.at))} · ${esc(x.by)}</div>${syncHtml(x.sync)}<div class="note">${esc(x.text)}</div></div>`;
 function viewList(){
   const secs = [...new Set(deck.cards.map(c => c.s))];
@@ -454,7 +479,7 @@ function viewSetup(){
 }
 
 /* ---------- recording ---------- */
-let rec = null, askDel = null;
+let rec = null, askDel = null, menuOpen = null, replyTo = null, editing = null;
 async function startRecording(n){
   const c = deck.cards.find(c => c.n === n);
   $('#ovQ').textContent = c.q; $('#ovTime').textContent = '0:00'; $('#ov').hidden = false; banner = '';
@@ -517,12 +542,31 @@ function draw(){
   scrollTo(0, 0);
 }
 app.addEventListener('click', async e => {
-  const t = e.target.closest('button,a'); if (!t) return;
+  const t = e.target.closest('button,a'); if (!t) { if (menuOpen) { menuOpen = null; render() } return }
   if (t.dataset.go !== undefined) { const sc = t.dataset.scroll; location.hash = t.dataset.go; scrollTo(0, 0); if (sc) setTimeout(() => document.getElementById(sc)?.scrollIntoView(), 80); return }
   if (t.dataset.who) { who = t.dataset.who; LS.set('who', who); render(); return }
   if (t.dataset.play) return play(t.dataset.play, t);
-  if (t.dataset.ask) { askDel = t.dataset.ask; render(); return }
+  if (t.dataset.ask) { askDel = t.dataset.ask; menuOpen = null; render(); return }
   if (t.dataset.keep) { askDel = null; render(); return }
+  if (t.dataset.menu) { menuOpen = menuOpen === t.dataset.menu ? null : t.dataset.menu; askDel = null; render(); return }
+  if (t.dataset.reply) { replyTo = t.dataset.reply; menuOpen = editing = null; render(); $('#replyText')?.focus(); return }
+  if (t.dataset.edit) { editing = t.dataset.edit; menuOpen = replyTo = null; render(); const e = $('#editText'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length) } return }
+  if (t.dataset.cancel) { replyTo = editing = menuOpen = null; render(); return }
+  if (t.dataset.postreply) {
+    const text = $('#replyText').value.trim(); if (!text) return;
+    const parent = notes.find(n => n.id === t.dataset.postreply);
+    t.disabled = true;
+    try { await store.addNote({card: parent.card, by: who, at: Date.now(), text, replyTo: parent.id}); banner = 'Reply posted.' } catch { banner = 'The reply could not be saved. Please try again.' }
+    replyTo = null; render(); return;
+  }
+  if (t.dataset.saveedit) {
+    const text = $('#editText').value.trim(); if (!text) return;
+    const n = notes.find(n => n.id === t.dataset.saveedit);
+    t.disabled = true;
+    try { await store.editNote({...n, text, edited: Date.now()}); banner = 'Comment updated.' } catch { banner = 'The change could not be saved. Please try again.' }
+    editing = null; render(); return;
+  }
+  if (t.dataset.ask && menuOpen) { askDel = t.dataset.ask; menuOpen = null; render(); return }
   if (t.dataset.delnote) {
     t.disabled = true; t.textContent = 'Deleting…';
     try { await store.delNote(t.dataset.delnote); banner = 'Comment deleted.' } catch { banner = 'It could not be deleted. Please try again.' }
@@ -605,7 +649,7 @@ const timeoutP = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout((
   }
   store.subscribe((r, n) => {
     recs = r; notes = n;
-    const focused = document.activeElement?.id === 'noteText';
+    const focused = document.activeElement?.tagName === 'TEXTAREA';
     if (!focused && !rec) render();
   });
   render();

@@ -98,6 +98,7 @@ label{font-weight:700;display:block;margin:14px 0 6px}
 .confirm{margin-top:12px;background:#fdeceb;border-radius:14px;padding:12px 14px;font-size:19px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .danger{background:#9b1c1c;color:#fff}
+.cdel{color:#9b1c1c;font-size:16px;min-height:40px;padding:4px 0;margin-top:2px}
 .entry .quiet{margin-top:6px;color:#9b1c1c;font-size:17px}
 footer{margin-top:34px;text-align:center;font-size:16px;color:var(--soft)}
 </style>
@@ -139,7 +140,8 @@ function demoRemote(){
     async finishRec(id, extra){ await this.up(); Object.assign(recsM[id], extra, {status:'done'}); emit() },
     async audio(r){ const b = chunks[r.id]; if (r.sample) return toneWav(); if (!b || !b.length) throw new Error('nosound'); return new Blob(b, {type: r.mime}) },
     async addNote(id, n){ await this.up(); notesM[id] = {id, ...n}; emit() },
-    async delRec(id){ await this.up(); delete recsM[id]; delete chunks[id]; emit() }
+    async delRec(id){ await this.up(); delete recsM[id]; delete chunks[id]; emit() },
+    async delNote(id){ await this.up(); delete notesM[id]; emit() }
   };
 }
 
@@ -189,7 +191,8 @@ async function firebaseRemote(cfg){
       const s = await F.getDocs(F.collection(db, 'recordings', id, 'chunks'));
       for (const d of s.docs) await F.deleteDoc(d.ref);
       await F.deleteDoc(F.doc(db, 'recordings', id));
-    }
+    },
+    async delNote(id){ await F.deleteDoc(F.doc(db, 'notes', id)) }
   };
 }
 
@@ -213,16 +216,16 @@ async function localFirst(remote){
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   const still = async id => !!(await tx('recs', 'readonly', t => req(t.objectStore('recs').get(id))));
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
-  let rRecs = [], rNotes = [], cb = () => {}, waiting = 0, full = false, busy = null;
+  let rRecs = [], rNotes = [], cb = () => {}, waiting = 0, full = false, busy = null, lastErr = '', refused = false;
   const isFull = e => /resource-exhausted|quota/i.test((e && (e.code || e.message)) || '');
 
   async function emit(){
     const lr = await all('recs'), ln = await all('notes'), ld = new Set((await all('dels')).map(d => d.id));
     const merged = new Map(rRecs.filter(r => !ld.has(r.id)).map(r => [r.id, r]));
     for (const r of merged.values()) merged.set(r.id, {...r, sync: r.sync || (r.status === 'done' ? 'synced' : 'other')});
-    for (const r of lr) merged.set(r.id, {id: r.id, ...r.meta, ...(r.extra || {}), status: r.extra ? 'done' : 'recording', local: true, sync: busy === r.id ? 'uploading' : full ? 'full' : 'waiting'});
-    const notesM = new Map(rNotes.map(n => [n.id, {...n, sync: n.sync || 'synced'}]));
-    for (const n of ln) notesM.set(n.id, {...n, local: true, sync: busy === n.id ? 'uploading' : full ? 'full' : 'waiting'});
+    for (const r of lr) merged.set(r.id, {id: r.id, ...r.meta, ...(r.extra || {}), status: r.extra ? 'done' : 'recording', local: true, sync: busy === r.id ? 'uploading' : full ? 'full' : refused ? 'refused' : 'waiting'});
+    const notesM = new Map(rNotes.filter(n => !ld.has(n.id)).map(n => [n.id, {...n, sync: n.sync || 'synced'}]));
+    for (const n of ln) notesM.set(n.id, {...n, local: true, sync: busy === n.id ? 'uploading' : full ? 'full' : refused ? 'refused' : 'waiting'});
     waiting = lr.length + ln.length;
     cb([...merged.values()], [...notesM.values()]);
   }
@@ -232,7 +235,7 @@ async function localFirst(remote){
   async function step(id, fn){
     busy = id; emit();
     try { await fn(); return true }
-    catch (e) { if (isFull(e)) full = true; console.warn('Upload waiting', e); return false }
+    catch (e) { if (isFull(e)) full = true; lastErr = String(e?.code || e?.message || e); if (/permission|unauthenticated/i.test(lastErr)) refused = true; console.warn('Upload waiting', e); return false }
     finally { busy = null }
   }
   async function sync(){
@@ -244,7 +247,7 @@ async function localFirst(remote){
         again = false;
         let anyFull = false;
         const mark = ok => { if (!ok && full) anyFull = true; return ok };
-        for (const d of await all('dels')) mark(await step(d.id, async () => { await timeout(remote.delRec(d.id), 45000); await del('dels', d.id) }));
+        for (const d of await all('dels')) mark(await step(d.id, async () => { await timeout(d.kind === 'note' ? remote.delNote(d.id) : remote.delRec(d.id), 45000); await del('dels', d.id) }));
         for (const n of await all('notes')) {
           const {id, ...rest} = n;
           mark(await step(id, async () => { await timeout(remote.addNote(id, rest), 45000); await del('notes', id) }));
@@ -268,6 +271,7 @@ async function localFirst(remote){
           }));
         }
         if (!anyFull) full = false;
+        if (!(await all('notes')).length && !(await all('recs')).length && !(await all('dels')).length) { refused = false; lastErr = '' }
       } while (again);
     } finally { syncing = false; await emit() }
   }
@@ -279,6 +283,7 @@ async function localFirst(remote){
     ...remote,
     pending: () => waiting,
     isFull: () => full,
+    lastError: () => lastErr,
     sync,
     subscribe(f){ cb = f; remote.subscribe((r, n) => { rRecs = r; rNotes = n; emit() }); emit(); sync() },
     async startRec(meta){ const id = uid(); await put('recs', {id, meta, extra: null, created: false}); emit(); sync(); return id },
@@ -294,13 +299,18 @@ async function localFirst(remote){
       const cs = await chunksOf(id), local = (await all('recs')).some(r => r.id === id && !r.created);
       await tx(['recs', 'chunks', 'dels'], 'readwrite', t => { t.objectStore('recs').delete(id); cs.forEach(c => t.objectStore('chunks').delete(c.k)); if (!local) t.objectStore('dels').put({id}) });
       await emit(); sync();
+    },
+    async delNote(id){
+      const local = (await all('notes')).some(n => n.id === id);
+      await tx(['notes', 'dels'], 'readwrite', t => { if (local) t.objectStore('notes').delete(id); else t.objectStore('dels').put({id, kind: 'note'}) });
+      await emit(); sync();
     }
   };
 }
 // If this phone's storage can't be opened, fall back to saving straight to the database.
 function direct(remote){
   let n = 0; const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  return {...remote, pending: () => 0, isFull: () => false, sync(){},
+  return {...remote, pending: () => 0, isFull: () => false, lastError: () => '', sync(){},
     async startRec(meta){ const id = uid(); await remote.createRec(id, meta); return id },
     async addChunk(id, i, blob){ await remote.putChunk(id, i, blob); n = i + 1 },
     async finishRec(id, extra){ await remote.finishRec(id, {...extra, chunks: n}) },
@@ -325,6 +335,7 @@ const ICON = {
   synced: ['#2e6b4f', 'Uploaded', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m9 13 2 2 4-4"/>'],
   uploading: ['#1d4f91', 'Uploading…', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 16v-5m-2.5 2.5L12 11l2.5 2.5"/>'],
   waiting: ['#6c5f57', 'Saved on this phone, waiting for signal', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 11v3l2 1"/>'],
+  refused: ['#9b1c1c', 'Saved on this phone. Upload was refused, tell Jared', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m10 11 4 4m0-4-4 4"/>'],
   full: ['#9a6a00', 'Saved on this phone. Family storage is full', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 10.5v3.5m0 2v.01"/>'],
   other: ['#6c5f57', 'Still uploading from the other phone', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M9.5 14h5"/>']
 };
@@ -404,7 +415,10 @@ const initials = n => (n || '?').trim().charAt(0).toUpperCase();
 const commentHtml = (x, withCard) => `<div class="cmt"><div class="av av-${esc(String(x.by || '').toLowerCase())}" aria-hidden="true">${esc(initials(x.by))}</div><div class="bub">
   <div class="who2"><b>${esc(x.by || 'Someone')}</b><span class="meta">${esc(fmtDate(x.at))}</span></div>
   ${withCard ? `<div class="head" style="margin:2px 0 4px"><span class="small">Card ${x.card} · ${esc(shortTitle(x.card))}</span><button class="goto" data-go="card-${x.card}">Go to card ›</button></div>` : ''}
-  <div class="note">${esc(x.text)}</div>${x.sync && x.sync !== 'synced' ? syncHtml(x.sync) : ''}</div></div>`;
+  <div class="note">${esc(x.text)}</div>${x.sync && x.sync !== 'synced' ? syncHtml(x.sync) : ''}
+  ${x.by === who ? (askDel === x.id
+    ? `<div class="confirm"><b>Delete your comment?</b><div class="two"><button class="danger" data-delnote="${esc(x.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
+    : `<button class="quiet cdel" data-ask="${esc(x.id)}">Delete</button>`) : ''}</div></div>`;
 const noteHtml = (x, forJared) => `<div class="entry"><div class="head"><b>Note · Card ${x.card} · ${esc(shortTitle(x.card))}</b>${forJared ? `<button class="goto" data-go="card-${x.card}">Go to card ›</button>` : ''}</div><div class="meta">${esc(fmtDate(x.at))} · ${esc(x.by)}</div>${syncHtml(x.sync)}<div class="note">${esc(x.text)}</div></div>`;
 function viewList(){
   const secs = [...new Set(deck.cards.map(c => c.s))];
@@ -424,7 +438,7 @@ function viewAll(){
   <button class="primary" id="zip" ${rs.length ? '' : 'disabled'}>Download everything (.zip)</button>
   <p class="small" id="zipMsg"></p>
   ${[...new Set(rs.map(r => r.card))].map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
-  ${mode === 'firebase' ? `<footer><button class="quiet" id="signout">Sign this phone out</button></footer>` : ''}`;
+  <footer>${store.pending() ? `${store.pending()} item(s) on this phone waiting to upload.` : 'Nothing waiting on this phone.'}${store.lastError() ? `<br>Last upload problem: ${esc(store.lastError())}` : ''}${mode === 'firebase' ? `<br><button class="quiet" id="signout">Sign this phone out</button>` : ''}</footer>`;
 }
 function viewSignIn(err){
   app.innerHTML = `<h1>Memory Lane</h1><p class="center">Jared signs each phone in once.</p>
@@ -509,6 +523,11 @@ app.addEventListener('click', async e => {
   if (t.dataset.play) return play(t.dataset.play, t);
   if (t.dataset.ask) { askDel = t.dataset.ask; render(); return }
   if (t.dataset.keep) { askDel = null; render(); return }
+  if (t.dataset.delnote) {
+    t.disabled = true; t.textContent = 'Deleting…';
+    try { await store.delNote(t.dataset.delnote); banner = 'Comment deleted.' } catch { banner = 'It could not be deleted. Please try again.' }
+    askDel = null; render(); return;
+  }
   if (t.dataset.del) {
     t.disabled = true; t.textContent = 'Deleting…';
     try { await store.delRec(t.dataset.del); if (urls[t.dataset.del]) { URL.revokeObjectURL(urls[t.dataset.del]); delete urls[t.dataset.del] } banner = 'Recording deleted.' } catch { banner = 'It could not be deleted. Please try again.' }

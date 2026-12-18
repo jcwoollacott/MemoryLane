@@ -93,6 +93,18 @@ label{font-weight:700;display:block;margin:14px 0 6px}
 .cmtlink{display:flex;align-items:center;gap:8px;width:auto;min-height:44px;padding:4px 0;margin-top:4px;background:none;color:#1d4f91;font-size:17px;text-decoration:underline;justify-content:flex-start}
 .cmtlink svg{flex:none}
 .part{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.thumb{padding:0;min-height:0;aspect-ratio:1;border-radius:12px;overflow:hidden;background:#d7dee8;position:relative}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.tdot{position:absolute;right:6px;bottom:6px;width:16px;height:16px;border-radius:50%;background:#6c5f57;border:2px solid #fff}
+.addph{margin-top:12px}
+.pview{position:fixed;inset:0;background:#1c1613;z-index:8;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px)}
+.pview img{flex:1;min-height:0;object-fit:contain;width:100%}
+.pvtop{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eee;font-size:17px;margin-bottom:8px}
+.pvtop button{width:auto;min-height:52px}
+.pvbot{color:#eee;margin-top:8px}
+.pvbot .confirm{color:var(--ink)}
+.pvbot .sync{filter:brightness(2)}
 .sync{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;margin-top:6px}
 .sync svg{flex:none}
 .confirm{margin-top:12px;background:#fdeceb;border-radius:14px;padding:12px 14px;font-size:19px}
@@ -147,7 +159,7 @@ function demoRemote(){
     async createRec(id, meta){ await this.up(); recsM[id] = {id, ...meta, status:'recording', ...(recsM[id] || {})}; emit() },
     async putChunk(id, i, blob){ await this.up(); (chunks[id] ||= [])[i] = blob },
     async finishRec(id, extra){ await this.up(); Object.assign(recsM[id], extra, {status:'done'}); emit() },
-    async audio(r){ const b = chunks[r.id]; if (r.sample) return toneWav(); if (!b || !b.length) throw new Error('nosound'); return new Blob(b, {type: r.mime}) },
+    async audio(r){ const b = chunks[r.id]; if (r.sample && r.src) return (await fetch(r.src)).blob(); if (r.sample) return toneWav(); if (!b || !b.length) throw new Error('nosound'); return new Blob(b, {type: r.mime}) },
     async addNote(id, n){ await this.up(); notesM[id] = {id, ...n}; emit() },
     async delRec(id){ await this.up(); delete recsM[id]; delete chunks[id]; emit() },
     async delNote(id){ await this.up(); delete notesM[id]; emit() }
@@ -329,9 +341,12 @@ function direct(remote){
 }
 
 /* ---------- helpers ---------- */
-const recsFor = n => recs.filter(r => r.card === n).sort((a, b) => a.at - b.at);
+const isPhoto = r => r.kind === 'photo';
+const audioRecs = () => recs.filter(r => !isPhoto(r));
+const recsFor = n => audioRecs().filter(r => r.card === n).sort((a, b) => a.at - b.at);
+const photosFor = n => recs.filter(r => isPhoto(r) && r.card === n).sort((a, b) => a.at - b.at);
 const notesFor = n => notes.filter(x => x.card === n).sort((a, b) => a.at - b.at);
-const isDone = n => recs.some(r => r.card === n);
+const isDone = n => audioRecs().some(r => r.card === n);
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) + ', ' + new Date(t).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
 const fmtLen = s => { s = Math.round(s || 0); return s < 60 ? s + ' sec' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' sec' };
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -341,7 +356,8 @@ const shortTitle = n => { const c = cardOf(n); return c.t || c.q.split(' ').slic
 const partNo = r => { const rs = recsFor(r.card); return rs.length > 1 ? rs.findIndex(x => x.id === r.id) + 1 : 0 };
 const recTitle = r => `Card ${r.card} · ${shortTitle(r.card)}${partNo(r) ? ` · part ${partNo(r)}` : ''}`;
 const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-const fileName = r => `card-${String(r.card).padStart(2, '0')}_${slug(shortTitle(r.card))}${partNo(r) ? '_part-' + partNo(r) : ''}_${new Date(r.at).toISOString().slice(0, 10)}_${(r.by || 'phone').toLowerCase()}.${ext(r.mime)}`;
+const photoName = r => `card-${String(r.card).padStart(2, '0')}_${slug(shortTitle(r.card))}_photo-${photosFor(r.card).findIndex(x => x.id === r.id) + 1}_${(r.by || 'phone').toLowerCase()}.jpg`;
+const fileName = r => isPhoto(r) ? photoName(r) : `card-${String(r.card).padStart(2, '0')}_${slug(shortTitle(r.card))}${partNo(r) ? '_part-' + partNo(r) : ''}_${new Date(r.at).toISOString().slice(0, 10)}_${(r.by || 'phone').toLowerCase()}.${ext(r.mime)}`;
 const ICON = {
   synced: ['#2e6b4f', 'Uploaded', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m9 13 2 2 4-4"/>'],
   uploading: ['#1d4f91', 'Uploading…', '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 16v-5m-2.5 2.5L12 11l2.5 2.5"/>'],
@@ -363,6 +379,19 @@ function render(){
   if (h === 'recordings') return viewAll();
   viewHome();
 }
+const loadingImg = new Set();
+function loadImgs(){
+  for (const img of document.querySelectorAll('img[data-img]')) {
+    const id = img.dataset.img;
+    if (urls[id]) { if (!img.src) img.src = urls[id]; continue }
+    if (loadingImg.has(id)) continue;
+    const p = recs.find(r => r.id === id); if (!p) continue;
+    loadingImg.add(id);
+    store.audio(p).then(b => { urls[id] = URL.createObjectURL(b); document.querySelectorAll(`img[data-img="${CSS.escape(id)}"]`).forEach(i => i.src = urls[id]) })
+      .catch(() => {}).finally(() => loadingImg.delete(id));
+  }
+}
+new MutationObserver(() => loadImgs()).observe(document.getElementById('app'), {childList: true});
 const demoNote = () => mode === 'demo' ? `<div class="demo">Preview mode. Nothing here reaches the family database, and the microphone may be blocked, so a pretend recording is saved instead.</div>` : '';
 const bannerHtml = () => banner ? `<div class="banner" role="status">${esc(banner)}</div>` : '';
 
@@ -388,7 +417,7 @@ function viewHome(){
 function viewCard(n){
   const c = deck.cards.find(c => c.n === n);
   if (!c) { location.hash = ''; return }
-  const rs = recsFor(n), ns = notesFor(n);
+  const rs = recsFor(n), ns = notesFor(n), ps = photosFor(n);
   app.innerHTML = `${demoNote()}${bannerHtml()}
   <div class="top"><button class="secondary" data-go="">‹ Home</button><button class="secondary" data-go="cards">All cards</button></div>
   <article class="cardface">
@@ -401,6 +430,11 @@ function viewCard(n){
   <button class="recbtn" id="rec" data-n="${c.n}"><span class="dot"></span>${rs.length ? 'Record more' : 'Record'}</button>
   <h2>${rs.length ? 'Recordings' : 'No recordings yet'}</h2>
   <div id="items">${rs.map(r => recHtml(r)).join('')}</div>
+  <h2 id="photos">Photos${ps.length ? ` (${ps.length})` : ''}</h2>
+  ${ps.length ? `<div class="pgrid">${ps.map(p => `<button class="thumb" data-view="${esc(p.id)}" aria-label="Photo added by ${esc(p.by)}"><img data-img="${esc(p.id)}" alt="" ${urls[p.id] ? `src="${urls[p.id]}"` : ''}>${p.sync && p.sync !== 'synced' ? '<span class="tdot" title="Not uploaded yet"></span>' : ''}</button>`).join('')}</div>` : '<p class="small">Have an old photo that goes with this story? Add it here.</p>'}
+  <label class="btn secondary addph" for="photoPick"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>Add photos</label>
+  <input id="photoPick" type="file" accept="image/*" multiple hidden data-n="${c.n}">
+  ${viewing ? photoViewer(viewing) : ''}
   <h2 id="comments">Comments${ns.length ? ` (${ns.length})` : ''}</h2>
   <div class="thread">${ns.length ? threadHtml(ns) : '<p class="small">No comments yet. Add a name, a date, or something you remembered later.</p>'}</div>
   <div class="compose">
@@ -418,9 +452,17 @@ const delHtml = r => askDel === r.id
   ? `<div class="confirm"><b>Delete this recording?</b> It can't be undone.<div class="two"><button class="danger" data-del="${esc(r.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
   : `<button class="quiet" data-ask="${esc(r.id)}">Delete this recording</button>`;
 const cardTile = (n, list) => `<div class="entry"><div class="head"><b>Card ${n} · ${esc(shortTitle(n))}</b><button class="goto" data-go="card-${n}">Go to card ›</button></div>
-  <div class="meta">${list.length} recording${list.length > 1 ? 's' : ''} · ${esc(fmtLen(list.reduce((t, r) => t + (r.dur || 0), 0)))}</div>${cmtCount(n)}
+  <div class="meta">${list.length ? `${list.length} recording${list.length > 1 ? 's' : ''} · ${esc(fmtLen(list.reduce((t, r) => t + (r.dur || 0), 0)))}` : 'No recordings yet'}</div>${cmtCount(n)}${photosFor(n).length ? `<button class="cmtlink" data-go="card-${n}" data-scroll="photos"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/></svg>${photosFor(n).length} photo${photosFor(n).length > 1 ? 's' : ''} on this card ›</button>` : ''}
   ${list.map(r => `<div class="part"><b>${partNo(r) ? 'Part ' + partNo(r) : 'Recording'}</b> · ${esc(fmtLen(r.dur))}<div class="meta">${esc(fmtDate(r.at))} · ${esc(r.by)}'s phone</div>${syncHtml(r.sync)}
     ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio><a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`).join('')}</div>`;
+const photoViewer = id => {
+  const p = recs.find(r => r.id === id); if (!p) return '';
+  return `<div class="pview" role="dialog" aria-label="Photo"><div class="pvtop"><span>Added by ${esc(p.by)} · ${esc(fmtDate(p.at))}</span><button class="secondary" data-closeview="1">Close</button></div>
+  <img data-img="${esc(p.id)}" alt="Photo for this card" ${urls[p.id] ? `src="${urls[p.id]}"` : ''}>
+  <div class="pvbot">${syncHtml(p.sync)}${askDel === p.id
+    ? `<div class="confirm"><b>Delete this photo?</b> It can't be undone.<div class="two"><button class="danger" data-del="${esc(p.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
+    : `<button class="quiet" style="color:#ffb4ab" data-ask="${esc(p.id)}">Delete this photo</button>`}</div></div>`;
+};
 const cmtCount = n => { const k = notesFor(n).length; return `<button class="cmtlink" data-go="card-${n}" data-scroll="comments"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>${k ? k + (k > 1 ? ' comments' : ' comment') : 'No comments'} on this card ›</button>` };
 const initials = n => (n || '?').trim().charAt(0).toUpperCase();
 const threadHtml = ns => {
@@ -455,14 +497,14 @@ function viewList(){
   }).join('')}</div>`).join('')}`;
 }
 function viewAll(){
-  const rs = recs.slice().sort((a, b) => a.card - b.card || a.at - b.at);
+  const rs = audioRecs().sort((a, b) => a.card - b.card || a.at - b.at), nph = recs.length - rs.length;
   const total = rs.reduce((t, r) => t + (r.dur || 0), 0);
   app.innerHTML = `${demoNote()}<div class="top"><button class="secondary" data-go="">‹ Home</button></div>
   <h1 style="text-align:left;font-size:32px">All recordings</h1>
-  <p class="small">${rs.length} recordings on ${new Set(rs.map(r => r.card)).size} cards, ${esc(fmtLen(total))} in all. Files are named by card number and title, date and phone. Comments are on each card.</p>
-  <button class="primary" id="zip" ${rs.length ? '' : 'disabled'}>Download everything (.zip)</button>
+  <p class="small">${rs.length} recordings on ${new Set(rs.map(r => r.card)).size} cards, ${esc(fmtLen(total))} in all, and ${nph} photo${nph === 1 ? '' : 's'}. Files are named by card number and title, date and phone. Comments are on each card.</p>
+  <button class="primary" id="zip" ${recs.length ? '' : 'disabled'}>Download everything (.zip)</button>
   <p class="small" id="zipMsg"></p>
-  ${[...new Set(rs.map(r => r.card))].map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
+  ${[...new Set(recs.map(r => r.card))].sort((a, b) => a - b).map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
   <footer>${store.pending() ? `${store.pending()} item(s) on this phone waiting to upload.` : 'Nothing waiting on this phone.'}${store.lastError() ? `<br>Last upload problem: ${esc(store.lastError())}` : ''}${mode === 'firebase' ? `<br><button class="quiet" id="signout">Sign this phone out</button>` : ''}</footer>`;
 }
 function viewSignIn(err){
@@ -479,7 +521,7 @@ function viewSetup(){
 }
 
 /* ---------- recording ---------- */
-let rec = null, askDel = null, menuOpen = null, replyTo = null, editing = null;
+let rec = null, askDel = null, menuOpen = null, replyTo = null, editing = null, viewing = null;
 async function startRecording(n){
   const c = deck.cards.find(c => c.n === n);
   $('#ovQ').textContent = c.q; $('#ovTime').textContent = '0:00'; $('#ov').hidden = false; banner = '';
@@ -548,6 +590,8 @@ app.addEventListener('click', async e => {
   if (t.dataset.play) return play(t.dataset.play, t);
   if (t.dataset.ask) { askDel = t.dataset.ask; menuOpen = null; render(); return }
   if (t.dataset.keep) { askDel = null; render(); return }
+  if (t.dataset.view) { viewing = t.dataset.view; askDel = null; render(); return }
+  if (t.dataset.closeview) { viewing = askDel = null; render(); return }
   if (t.dataset.menu) { menuOpen = menuOpen === t.dataset.menu ? null : t.dataset.menu; askDel = null; render(); return }
   if (t.dataset.reply) { replyTo = t.dataset.reply; menuOpen = editing = null; render(); $('#replyText')?.focus(); return }
   if (t.dataset.edit) { editing = t.dataset.edit; menuOpen = replyTo = null; render(); const e = $('#editText'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length) } return }
@@ -573,8 +617,9 @@ app.addEventListener('click', async e => {
     askDel = null; render(); return;
   }
   if (t.dataset.del) {
+    const isPhotoId = isPhoto(recs.find(r => r.id === t.dataset.del) || {});
     t.disabled = true; t.textContent = 'Deleting…';
-    try { await store.delRec(t.dataset.del); if (urls[t.dataset.del]) { URL.revokeObjectURL(urls[t.dataset.del]); delete urls[t.dataset.del] } banner = 'Recording deleted.' } catch { banner = 'It could not be deleted. Please try again.' }
+    try { await store.delRec(t.dataset.del); if (urls[t.dataset.del]) { URL.revokeObjectURL(urls[t.dataset.del]); delete urls[t.dataset.del] } banner = isPhotoId ? 'Photo deleted.' : 'Recording deleted.'; viewing = null } catch { banner = 'It could not be deleted. Please try again.' }
     askDel = null; render(); return;
   }
   if (t.id === 'draw') return draw();
@@ -594,7 +639,38 @@ app.addEventListener('submit', async e => {
   e.preventDefault();
   try { await store.signIn($('#em').value.trim(), $('#pw').value); location.reload() } catch { viewSignIn('That email or password did not work.') }
 });
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { viewing = null; render() });
+app.addEventListener('change', async e => {
+  const inp = e.target; if (inp.id !== 'photoPick' || !inp.files.length) return;
+  const card = +inp.dataset.n, files = [...inp.files];
+  let ok = 0;
+  for (const f of files) {
+    banner = `Saving photo ${ok + 1} of ${files.length}…`; render();
+    try {
+      const {blob, w, h} = await photoBlob(f);
+      const id = await store.startRec({card, by: who, at: Date.now(), kind: 'photo', mime: 'image/jpeg'});
+      const size = 600000;
+      for (let i = 0; i * size < blob.size; i++) await store.addChunk(id, i, blob.slice(i * size, (i + 1) * size, 'image/jpeg'));
+      await store.finishRec(id, {w, h});
+      ok++;
+    } catch (err) { console.error(err) }
+  }
+  banner = ok === files.length ? `${ok} photo${ok > 1 ? 's' : ''} added.` + (store.pending() ? ' They will upload when there is signal.' : '') : `${ok} of ${files.length} photos were added. One could not be read.`;
+  render(); setTimeout(() => document.getElementById('photos')?.scrollIntoView(), 60);
+});
+// Photos are saved as JPEG, up to 2400 px on the long side: plenty for a printed book page.
+async function photoBlob(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url });
+    const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+    return {blob, w, h};
+  } finally { URL.revokeObjectURL(url) }
+}
 
 async function zipAll(btn){
   const msg = $('#zipMsg'); btn.disabled = true;
@@ -602,7 +678,7 @@ async function zipAll(btn){
     if (!window.JSZip) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = ok; s.onerror = no; document.head.append(s) });
     const zip = new JSZip(), rs = recs.slice().sort((a, b) => a.card - b.card || a.at - b.at);
     let i = 0;
-    for (const r of rs) { msg.textContent = `Gathering recording ${++i} of ${rs.length}…`; try { zip.file(fileName(r), await store.audio(r)) } catch {} }
+    for (const r of rs) { msg.textContent = `Gathering file ${++i} of ${rs.length}…`; try { zip.file(fileName(r), await store.audio(r)) } catch {} }
     const txt = notes.slice().sort((a, b) => a.card - b.card || a.at - b.at).map(x => `Card ${x.card} · ${shortTitle(x.card)} · ${fmtDate(x.at)} · ${x.by}\n${x.text}\n`).join('\n');
     zip.file('comments.txt', txt || 'No comments yet.\n');
     zip.file('cards.json', JSON.stringify({cards: deck.cards}, null, 1));

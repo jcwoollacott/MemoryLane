@@ -98,6 +98,15 @@ label{font-weight:700;display:block;margin:14px 0 6px}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .tdot{position:absolute;right:6px;bottom:6px;width:16px;height:16px;border-radius:50%;background:#6c5f57;border:2px solid #fff}
 .addph{margin-top:12px}
+.joy{background:#fff;border:1px solid var(--line);border-radius:18px;padding:4px 16px 14px}
+.joy + .joy{margin-top:12px}
+.joy textarea{min-height:96px}
+.joyrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.joyrow .count{font-size:16px;color:var(--soft);font-variant-numeric:tabular-nums}
+.joyrow .count.over{color:#9b1c1c;font-weight:700}
+.joyrow button{width:auto;min-height:52px;padding:8px 22px}
+.joyrow button:disabled{opacity:.35}
+.joyq{font-style:italic;margin-top:4px;white-space:pre-wrap}
 .pview{position:fixed;inset:0;background:#1c1613;z-index:8;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px)}
 .pview img{flex:1;min-height:0;object-fit:contain;width:100%}
 .pvtop{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#eee;font-size:17px;margin-bottom:8px}
@@ -345,7 +354,12 @@ const isPhoto = r => r.kind === 'photo';
 const audioRecs = () => recs.filter(r => !isPhoto(r));
 const recsFor = n => audioRecs().filter(r => r.card === n).sort((a, b) => a.at - b.at);
 const photosFor = n => recs.filter(r => isPhoto(r) && r.card === n).sort((a, b) => a.at - b.at);
-const notesFor = n => notes.filter(x => x.card === n).sort((a, b) => a.at - b.at);
+const isJoy = x => x.kind === 'joy';
+const comments = () => notes.filter(x => !isJoy(x));
+const notesFor = n => comments().filter(x => x.card === n).sort((a, b) => a.at - b.at);
+const JOY_MAX = 280, JOY_WHO = [['Al', 'Dad'], ['Jill', 'Mom']];
+const joyId = (n, p) => `joy-${n}-${p.toLowerCase()}`;
+const joyFor = (n, p) => notes.find(x => x.id === joyId(n, p));
 const isDone = n => audioRecs().some(r => r.card === n);
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) + ', ' + new Date(t).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
 const fmtLen = s => { s = Math.round(s || 0); return s < 60 ? s + ' sec' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' sec' };
@@ -430,6 +444,8 @@ function viewCard(n){
   <button class="recbtn" id="rec" data-n="${c.n}"><span class="dot"></span>${rs.length ? 'Record more' : 'Record'}</button>
   <h2>${rs.length ? 'Recordings' : 'No recordings yet'}</h2>
   <div id="items">${rs.map(r => recHtml(r)).join('')}</div>
+  <h2 id="joy">Most joyful or tender part of this memory</h2>
+  ${JOY_WHO.map(([p, role]) => joyBox(c.n, p, role)).join('')}
   <h2 id="photos">Photos${ps.length ? ` (${ps.length})` : ''}</h2>
   ${ps.length ? `<div class="pgrid">${ps.map(p => `<button class="thumb" data-view="${esc(p.id)}" aria-label="Photo added by ${esc(p.by)}"><img data-img="${esc(p.id)}" alt="" ${urls[p.id] ? `src="${urls[p.id]}"` : ''}>${p.sync && p.sync !== 'synced' ? '<span class="tdot" title="Not uploaded yet"></span>' : ''}</button>`).join('')}</div>` : '<p class="small">Have an old photo that goes with this story? Add it here.</p>'}
   <label class="btn secondary addph" for="photoPick"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>Add photos</label>
@@ -444,6 +460,14 @@ function viewCard(n){
   </div>
   <div class="stack"><button class="secondary" id="draw">Draw another card</button></div>`;
 }
+function joyBox(n, p, role){
+  const id = joyId(n, p), saved = joyFor(n, p), val = joyDraft[id] ?? saved?.text ?? '', changed = val.trim() !== (saved?.text || '');
+  return `<div class="joy"><label for="${id}">${role} (${p})</label>
+  <textarea id="${id}" data-joy="${id}" maxlength="${JOY_MAX}" placeholder="In a sentence or two…">${esc(val)}</textarea>
+  <div class="joyrow"><span class="count${val.length >= JOY_MAX ? ' over' : ''}" data-count="${id}">${val.length} / ${JOY_MAX}</span>
+  <button class="primary" data-savejoy="${id}" data-n="${n}" data-p="${p}"${changed ? '' : ' disabled'}>Save</button></div>
+  ${saved ? `<div class="meta">Saved ${esc(fmtDate(saved.edited || saved.at))} from ${esc(saved.by)}'s phone</div>${syncHtml(saved.sync)}` : ''}</div>`;
+}
 function recHtml(r, forJared){
   return `<div class="entry"><div class="head"><b>${esc(recTitle(r))}</b>${forJared ? `<button class="goto" data-go="card-${r.card}">Go to card ›</button>` : ''}</div><div class="meta">${esc(fmtLen(r.dur))} · ${esc(fmtDate(r.at))} · ${esc(r.by)}'s phone</div>${syncHtml(r.sync)}${forJared ? cmtCount(r.card) : ''}
   ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio>${forJared ? `<a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : ''}` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`;
@@ -452,7 +476,7 @@ const delHtml = r => askDel === r.id
   ? `<div class="confirm"><b>Delete this recording?</b> It can't be undone.<div class="two"><button class="danger" data-del="${esc(r.id)}">Yes, delete</button><button class="secondary" data-keep="1">Keep it</button></div></div>`
   : `<button class="quiet" data-ask="${esc(r.id)}">Delete this recording</button>`;
 const cardTile = (n, list) => `<div class="entry"><div class="head"><b>Card ${n} · ${esc(shortTitle(n))}</b><button class="goto" data-go="card-${n}">Go to card ›</button></div>
-  <div class="meta">${list.length ? `${list.length} recording${list.length > 1 ? 's' : ''} · ${esc(fmtLen(list.reduce((t, r) => t + (r.dur || 0), 0)))}` : 'No recordings yet'}</div>${cmtCount(n)}${photosFor(n).length ? `<button class="cmtlink" data-go="card-${n}" data-scroll="photos"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/></svg>${photosFor(n).length} photo${photosFor(n).length > 1 ? 's' : ''} on this card ›</button>` : ''}
+  <div class="meta">${list.length ? `${list.length} recording${list.length > 1 ? 's' : ''} · ${esc(fmtLen(list.reduce((t, r) => t + (r.dur || 0), 0)))}` : 'No recordings yet'}</div>${JOY_WHO.map(([p, role]) => joyFor(n, p) ? `<div class="joyq"><b>${role}'s joyful or tender part:</b> “${esc(joyFor(n, p).text)}”</div>` : '').join('')}${cmtCount(n)}${photosFor(n).length ? `<button class="cmtlink" data-go="card-${n}" data-scroll="photos"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/></svg>${photosFor(n).length} photo${photosFor(n).length > 1 ? 's' : ''} on this card ›</button>` : ''}
   ${list.map(r => `<div class="part"><b>${partNo(r) ? 'Part ' + partNo(r) : 'Recording'}</b> · ${esc(fmtLen(r.dur))}<div class="meta">${esc(fmtDate(r.at))} · ${esc(r.by)}'s phone</div>${syncHtml(r.sync)}
     ${urls[r.id] ? `<audio controls src="${urls[r.id]}"></audio><a class="btn secondary" style="margin-top:8px" download="${esc(fileName(r))}" href="${urls[r.id]}">Download</a>` : `<button class="play" data-play="${esc(r.id)}">▶ Play</button>`}${delHtml(r)}</div>`).join('')}</div>`;
 const photoViewer = id => {
@@ -504,7 +528,7 @@ function viewAll(){
   <p class="small">${rs.length} recordings on ${new Set(rs.map(r => r.card)).size} cards, ${esc(fmtLen(total))} in all, and ${nph} photo${nph === 1 ? '' : 's'}. Files are named by card number and title, date and phone. Comments are on each card.</p>
   <button class="primary" id="zip" ${recs.length ? '' : 'disabled'}>Download everything (.zip)</button>
   <p class="small" id="zipMsg"></p>
-  ${[...new Set(recs.map(r => r.card))].sort((a, b) => a - b).map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
+  ${[...new Set([...recs.map(r => r.card), ...notes.filter(isJoy).map(x => x.card)])].sort((a, b) => a - b).map(n => cardTile(n, rs.filter(r => r.card === n))).join('')}
   <footer>${store.pending() ? `${store.pending()} item(s) on this phone waiting to upload.` : 'Nothing waiting on this phone.'}${store.lastError() ? `<br>Last upload problem: ${esc(store.lastError())}` : ''}${mode === 'firebase' ? `<br><button class="quiet" id="signout">Sign this phone out</button>` : ''}</footer>`;
 }
 function viewSignIn(err){
@@ -521,6 +545,7 @@ function viewSetup(){
 }
 
 /* ---------- recording ---------- */
+let joyDraft = {};
 let rec = null, askDel = null, menuOpen = null, replyTo = null, editing = null, viewing = null;
 async function startRecording(n){
   const c = deck.cards.find(c => c.n === n);
@@ -631,6 +656,16 @@ app.addEventListener('click', async e => {
     try { await store.addNote({card: +t.dataset.n, by: who, at: Date.now(), text}); banner = 'Comment posted.' } catch { banner = 'The comment could not be saved. Please try again.' }
     render(); return;
   }
+  if (t.dataset.savejoy) {
+    const id = t.dataset.savejoy, box = $('#' + id), text = box.value.trim().slice(0, JOY_MAX), saved = joyFor(+t.dataset.n, t.dataset.p);
+    t.disabled = true; t.textContent = 'Saving…';
+    try {
+      if (!text) { if (saved) await store.delNote(id); banner = 'Cleared.' }
+      else { await store.editNote({...(saved || {}), id, kind: 'joy', card: +t.dataset.n, person: t.dataset.p, by: who, at: saved?.at || Date.now(), ...(saved ? {edited: Date.now()} : {}), text}); banner = 'Saved.' }
+      delete joyDraft[id];
+    } catch { banner = 'It could not be saved. Please try again.' }
+    render(); return;
+  }
   if (t.id === 'zip') return zipAll(t);
   if (t.id === 'signout') { await store.signOut(); location.reload() }
   if (t.id === 'saveDeck') return saveDeck();
@@ -640,6 +675,13 @@ app.addEventListener('submit', async e => {
   try { await store.signIn($('#em').value.trim(), $('#pw').value); location.reload() } catch { viewSignIn('That email or password did not work.') }
 });
 addEventListener('hashchange', () => { viewing = null; render() });
+app.addEventListener('input', e => {
+  const id = e.target.dataset?.joy; if (!id) return;
+  const v = e.target.value, saved = notes.find(x => x.id === id);
+  joyDraft[id] = v;
+  const c = $(`[data-count="${id}"]`); if (c) { c.textContent = `${v.length} / ${JOY_MAX}`; c.classList.toggle('over', v.length >= JOY_MAX) }
+  const b = $(`[data-savejoy="${id}"]`); if (b) b.disabled = v.trim() === (saved?.text || '');
+});
 app.addEventListener('change', async e => {
   const inp = e.target; if (inp.id !== 'photoPick' || !inp.files.length) return;
   const card = +inp.dataset.n, files = [...inp.files];
@@ -679,8 +721,10 @@ async function zipAll(btn){
     const zip = new JSZip(), rs = recs.slice().sort((a, b) => a.card - b.card || a.at - b.at);
     let i = 0;
     for (const r of rs) { msg.textContent = `Gathering file ${++i} of ${rs.length}…`; try { zip.file(fileName(r), await store.audio(r)) } catch {} }
-    const txt = notes.slice().sort((a, b) => a.card - b.card || a.at - b.at).map(x => `Card ${x.card} · ${shortTitle(x.card)} · ${fmtDate(x.at)} · ${x.by}\n${x.text}\n`).join('\n');
+    const txt = comments().slice().sort((a, b) => a.card - b.card || a.at - b.at).map(x => `Card ${x.card} · ${shortTitle(x.card)} · ${fmtDate(x.at)} · ${x.by}\n${x.text}\n`).join('\n');
     zip.file('comments.txt', txt || 'No comments yet.\n');
+    const joys = notes.filter(isJoy).sort((a, b) => a.card - b.card || (a.person > b.person ? 1 : -1)).map(x => `Card ${x.card} · ${shortTitle(x.card)} · ${x.person === 'Al' ? 'Dad' : 'Mom'} (${x.person})\n${x.text}\n`).join('\n');
+    zip.file('joyful-or-tender-parts.txt', joys || 'None yet.\n');
     zip.file('cards.json', JSON.stringify({cards: deck.cards}, null, 1));
     const blob = await zip.generateAsync({type: 'blob'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `memory-lane-${new Date().toISOString().slice(0, 10)}.zip`; document.body.append(a); a.click(); a.remove();
